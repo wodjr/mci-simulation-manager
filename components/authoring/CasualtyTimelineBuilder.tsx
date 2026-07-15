@@ -742,17 +742,24 @@ export function CasualtyTimelineBuilder({
               className="relative h-6 border-b border-slate-200 bg-slate-50"
               onClick={(event) => onSelectMinute?.(minuteFromClientX(event.clientX))}
             >
-              {rulerMinutes
-                .filter((m) => m % 5 === 0)
-                .map((m) => (
-                  <span
-                    key={m}
-                    className="absolute top-1 text-[10px] font-semibold text-slate-400"
-                    style={{ left: m * pxPerMinute + 4 }}
-                  >
-                    {m}m
+              {rulerMinutes.map((m) => {
+                // At low zoom levels skip labels that would overlap — keep every minute tick
+                // but only render the text when there is at least 20 px of space per step.
+                const step = pxPerMinute >= 20 ? 1 : pxPerMinute >= 10 ? 2 : 5;
+                const showLabel = m % step === 0;
+                return (
+                  <span key={m} className="absolute top-0 flex flex-col items-start" style={{ left: m * pxPerMinute }}>
+                    {/* tick mark */}
+                    <span className="inline-block w-px bg-slate-300" style={{ height: showLabel ? 6 : 3 }} />
+                    {/* label */}
+                    {showLabel && (
+                      <span className="text-[10px] font-semibold leading-none text-slate-400" style={{ marginLeft: 2 }}>
+                        {m}m
+                      </span>
+                    )}
                   </span>
-                ))}
+                );
+              })}
             </div>
 
             <div ref={tracksRef}>
