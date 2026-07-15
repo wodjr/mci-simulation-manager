@@ -353,9 +353,12 @@ const TRACKS: TrackDef[] = [
 ];
 
 const DRAG_MIME = 'application/x-mci-parameter';
-const PX_PER_MINUTE = 32;
-const MIN_TIMELINE_MINUTES = 15;
+export const MIN_TIMELINE_MINUTES = 15;
 const DEFAULT_CLIP_MINUTES = 5;
+
+const ZOOM_LEVELS = [16, 24, 32, 48, 64] as const;
+type ZoomLevel = (typeof ZOOM_LEVELS)[number];
+const DEFAULT_ZOOM: ZoomLevel = 32;
 
 function clampEndMinute(segments: TimelineSegment[], segment: TimelineSegment, proposedEnd: number, maxMinute: number): number {
   const nextOnTrack = segments
@@ -412,8 +415,14 @@ export function CasualtyTimelineBuilder({
   const [activeSegmentId, setActiveSegmentId] = useState<string | null>(null);
   const [dragOverTrack, setDragOverTrack] = useState<ParameterKey | null>(null);
   const [isEmptyDropTarget, setIsEmptyDropTarget] = useState(false);
+  const [zoom, setZoom] = useState<ZoomLevel>(DEFAULT_ZOOM);
   const tracksRef = useRef<HTMLDivElement>(null);
   const playheadRef = useRef<HTMLDivElement>(null);
+
+  const pxPerMinute = zoom;
+  const zoomIndex = ZOOM_LEVELS.indexOf(zoom);
+  const canZoomIn = zoomIndex < ZOOM_LEVELS.length - 1;
+  const canZoomOut = zoomIndex > 0;
 
   useEffect(() => {
     if (playheadMinute === undefined) return;
@@ -437,7 +446,7 @@ export function CasualtyTimelineBuilder({
     if (!rect) return 0;
     const scrollLeft = tracksRef.current?.scrollLeft ?? 0;
     const offsetX = clientX - rect.left + scrollLeft;
-    return Math.max(0, Math.min(Math.round(offsetX / PX_PER_MINUTE), maxMinute));
+    return Math.max(0, Math.min(Math.round(offsetX / pxPerMinute), maxMinute));
   }
 
   // Placing a new clip at `startMinute` on `paramKey`'s track: trim whichever existing clip
@@ -480,7 +489,7 @@ export function CasualtyTimelineBuilder({
     const startEnd = segment.endMinute;
 
     function onMove(moveEvent: PointerEvent) {
-      const deltaMinutes = Math.round((moveEvent.clientX - startX) / PX_PER_MINUTE);
+      const deltaMinutes = Math.round((moveEvent.clientX - startX) / pxPerMinute);
       const proposed = startEnd + deltaMinutes;
       updateSegment(segment.id, { endMinute: clampEndMinute(segments, segment, proposed, maxMinute) });
     }
@@ -508,7 +517,7 @@ export function CasualtyTimelineBuilder({
       const deltaPx = moveEvent.clientX - startX;
       if (Math.abs(deltaPx) > 4) dragged = true;
       if (!dragged) return;
-      const deltaMinutes = Math.round(deltaPx / PX_PER_MINUTE);
+      const deltaMinutes = Math.round(deltaPx / pxPerMinute);
       const next = clampMove(segments, segment, originalStart, originalEnd, deltaMinutes, maxMinute);
       updateSegment(segment.id, next);
     }
@@ -685,22 +694,47 @@ export function CasualtyTimelineBuilder({
       <div className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Timeline</p>
-          <button
-            type="button"
-            onClick={() => onMaxMinuteChange(maxMinute + 5)}
-            className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
-          >
-            + 5 min
-          </button>
+          <div className="flex items-center gap-2">
+            <div className="inline-flex items-center rounded-lg border border-slate-200 bg-white">
+              <button
+                type="button"
+                onClick={() => canZoomOut && setZoom(ZOOM_LEVELS[zoomIndex - 1])}
+                disabled={!canZoomOut}
+                aria-label="Zoom out"
+                className="px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 rounded-l-lg border-r border-slate-200"
+              >
+                −
+              </button>
+              <span className="px-3 py-1.5 text-xs font-semibold text-slate-500 select-none">
+                {Math.round((zoom / DEFAULT_ZOOM) * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => canZoomIn && setZoom(ZOOM_LEVELS[zoomIndex + 1])}
+                disabled={!canZoomIn}
+                aria-label="Zoom in"
+                className="px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 rounded-r-lg border-l border-slate-200"
+              >
+                +
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={() => onMaxMinuteChange(maxMinute + 5)}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-semibold text-slate-700 hover:bg-slate-50"
+            >
+              + 5 min
+            </button>
+          </div>
         </div>
 
         <div className="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-          <div className="relative" style={{ width: (maxMinute + 1) * PX_PER_MINUTE + 8 }}>
+          <div className="relative" style={{ width: (maxMinute + 1) * pxPerMinute + 8 }}>
             {playheadMinute !== undefined && (
               <div
                 ref={playheadRef}
                 className="pointer-events-none absolute top-0 z-10 h-full w-0.5 bg-indigo-600"
-                style={{ left: playheadMinute * PX_PER_MINUTE }}
+                style={{ left: playheadMinute * pxPerMinute }}
               />
             )}
             {/* Ruler */}
@@ -714,7 +748,7 @@ export function CasualtyTimelineBuilder({
                   <span
                     key={m}
                     className="absolute top-1 text-[10px] font-semibold text-slate-400"
-                    style={{ left: m * PX_PER_MINUTE + 4 }}
+                    style={{ left: m * pxPerMinute + 4 }}
                   >
                     {m}m
                   </span>
@@ -784,8 +818,8 @@ export function CasualtyTimelineBuilder({
                           activeSegmentId === segment.id ? 'ring-2 ring-slate-900' : ''
                         }`}
                         style={{
-                          left: segment.startMinute * PX_PER_MINUTE,
-                          width: Math.max(1, segment.endMinute - segment.startMinute + 1) * PX_PER_MINUTE - 2,
+                          left: segment.startMinute * pxPerMinute,
+                          width: Math.max(1, segment.endMinute - segment.startMinute + 1) * pxPerMinute - 2,
                         }}
                       >
                         <span className="truncate">{track.label}</span>
@@ -830,8 +864,6 @@ export function CasualtyTimelineBuilder({
 export function createInitialSegments(): TimelineSegment[] {
   return [];
 }
-
-export { MIN_TIMELINE_MINUTES };
 
 function NumberField({ label, value, onChange }: { label: string; value: string; onChange: (value: string) => void }) {
   return (
