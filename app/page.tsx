@@ -75,6 +75,13 @@ export default function HomePage() {
           >
             Manage casualty profiles
           </Link>
+          <Link
+            href="/authoring"
+            prefetch={false}
+            className="inline-flex items-center justify-center rounded-3xl border border-sky-300 bg-sky-50 px-6 py-3 text-sm font-semibold text-sky-700 shadow-sm transition hover:bg-sky-100"
+          >
+            Clinical Authoring Studio
+          </Link>
         </div>
       </div>
     </main>
