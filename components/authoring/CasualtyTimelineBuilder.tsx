@@ -396,11 +396,9 @@ interface CasualtyTimelineBuilderProps {
   onChange: (segments: TimelineSegment[]) => void;
   maxMinute: number;
   onMaxMinuteChange: (maxMinute: number) => void;
-  // Optional playback scrubber: draws a playhead line at this minute and reports clicks on
-  // empty timeline space back to the caller, so the same track view doubles as a scrubber
-  // when reused outside the authoring flow.
   playheadMinute?: number;
   onSelectMinute?: (minute: number) => void;
+  focusParam?: ParameterKey | null;
 }
 
 export function CasualtyTimelineBuilder({
@@ -410,8 +408,10 @@ export function CasualtyTimelineBuilder({
   onMaxMinuteChange,
   playheadMinute,
   onSelectMinute,
+  focusParam,
 }: CasualtyTimelineBuilderProps) {
   const [selectedChip, setSelectedChip] = useState<ParameterKey | null>(null);
+  const [isParamsOpen, setIsParamsOpen] = useState(false);
   const [activeSegmentId, setActiveSegmentId] = useState<string | null>(null);
   const [dragOverTrack, setDragOverTrack] = useState<ParameterKey | null>(null);
   const [isEmptyDropTarget, setIsEmptyDropTarget] = useState(false);
@@ -427,6 +427,24 @@ export function CasualtyTimelineBuilder({
   useEffect(() => {
     if (playheadMinute === undefined) return;
     playheadRef.current?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  }, [playheadMinute]);
+
+  // When the playhead moves, update the active clip to whichever clip on the
+  // same track now covers the current minute — so the editor panel follows the timeline.
+  useEffect(() => {
+    if (playheadMinute === undefined || activeSegmentId === null) return;
+    setActiveSegmentId((currentId) => {
+      const currentSegment = segments.find((s) => s.id === currentId);
+      if (!currentSegment) return currentId;
+      // Already covers this minute — no change needed
+      if (playheadMinute >= currentSegment.startMinute && playheadMinute <= currentSegment.endMinute) return currentId;
+      // Find the next clip on the same track that covers this minute
+      const next = segments.find(
+        (s) => s.paramKey === currentSegment.paramKey && playheadMinute >= s.startMinute && playheadMinute <= s.endMinute
+      );
+      return next ? next.id : currentId;
+    });
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playheadMinute]);
 
   const activeSegment = segments.find((s) => s.id === activeSegmentId) ?? null;
@@ -539,157 +557,55 @@ export function CasualtyTimelineBuilder({
   const rulerMinutes = Array.from({ length: maxMinute + 1 }, (_, i) => i);
 
   return (
-    <div className="space-y-6">
-      <div>
-        <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-          Clinical parameters — drag onto the timeline, or tap one then tap where it should start
-        </p>
-        <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-          {TRACKS.map((track) => (
-            <div
-              key={track.key}
-              draggable
-              onDragStart={(event) => {
-                event.dataTransfer.setData(DRAG_MIME, track.key);
-                event.dataTransfer.effectAllowed = 'copy';
-              }}
-              onClick={() => setSelectedChip((current) => (current === track.key ? null : track.key))}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter' || event.key === ' ') setSelectedChip((current) => (current === track.key ? null : track.key));
-              }}
-              className={`cursor-grab select-none rounded-2xl border px-3 py-2.5 text-xs font-semibold transition active:cursor-grabbing ${track.chipClass} ${
-                selectedChip === track.key ? 'ring-2 ring-slate-900' : ''
-              }`}
-            >
-              <p className="break-words">{track.label}</p>
-              <p className="mt-1 break-words text-[11px] font-normal opacity-70">{track.hint}</p>
-            </div>
-          ))}
-        </div>
-        {selectedChip && (
-          <p className="mt-2 text-xs font-medium text-slate-500">
-            {TRACKS.find((t) => t.key === selectedChip)?.label} selected — tap a point on the timeline below to start it there.
+    <div className="space-y-4">
+      <div className="rounded-2xl border border-slate-200 bg-slate-50">
+        <button
+          type="button"
+          onClick={() => setIsParamsOpen((o) => !o)}
+          className="flex w-full items-center justify-between px-4 py-3 text-left"
+        >
+          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
+            Clinical parameters
           </p>
+          <span className="text-xs font-semibold text-slate-400">
+            {isParamsOpen ? '▲ Collapse' : '▼ Edit parameters'}
+          </span>
+        </button>
+        {isParamsOpen && (
+          <div className="border-t border-slate-200 px-4 pb-4 pt-3">
+            <p className="text-xs text-slate-500">Drag onto the timeline, or tap one then tap where it should start.</p>
+            <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+              {TRACKS.map((track) => (
+                <div
+                  key={track.key}
+                  draggable
+                  onDragStart={(event) => {
+                    event.dataTransfer.setData(DRAG_MIME, track.key);
+                    event.dataTransfer.effectAllowed = 'copy';
+                  }}
+                  onClick={() => setSelectedChip((current) => (current === track.key ? null : track.key))}
+                  role="button"
+                  tabIndex={0}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter' || event.key === ' ') setSelectedChip((current) => (current === track.key ? null : track.key));
+                  }}
+                  className={`cursor-grab select-none rounded-2xl border px-3 py-2.5 text-xs font-semibold transition active:cursor-grabbing ${track.chipClass} ${
+                    selectedChip === track.key ? 'ring-2 ring-slate-900' : ''
+                  }`}
+                >
+                  <p className="break-words">{track.label}</p>
+                  <p className="mt-1 break-words text-[11px] font-normal opacity-70">{track.hint}</p>
+                </div>
+              ))}
+            </div>
+            {selectedChip && (
+              <p className="mt-2 text-xs font-medium text-slate-500">
+                {TRACKS.find((t) => t.key === selectedChip)?.label} selected — tap a point on the timeline below to start it there.
+              </p>
+            )}
+          </div>
         )}
       </div>
-
-      {activeSegment && activeTrackDef && (
-        <div className="rounded-3xl border border-slate-200 bg-slate-50 p-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm font-semibold text-slate-900">
-              {activeTrackDef.label} — minute {activeSegment.startMinute} to {activeSegment.endMinute}
-            </p>
-            <div className="flex items-center gap-2">
-              <label className="text-xs font-medium text-slate-600">
-                From{' '}
-                <input
-                  type="number"
-                  value={activeSegment.startMinute}
-                  min={0}
-                  max={activeSegment.endMinute}
-                  onChange={(event) =>
-                    updateSegment(activeSegment.id, { startMinute: Math.min(Number(event.target.value), activeSegment.endMinute) })
-                  }
-                  className="ml-1 w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
-                />
-              </label>
-              <label className="text-xs font-medium text-slate-600">
-                To{' '}
-                <input
-                  type="number"
-                  value={activeSegment.endMinute}
-                  min={activeSegment.startMinute}
-                  max={maxMinute}
-                  onChange={(event) =>
-                    updateSegment(activeSegment.id, {
-                      endMinute: clampEndMinute(segments, activeSegment, Number(event.target.value), maxMinute),
-                    })
-                  }
-                  className="ml-1 w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
-                />
-              </label>
-              <button type="button" onClick={() => setActiveSegmentId(null)} className="text-sm font-semibold text-slate-500 hover:text-slate-900">
-                Done
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-4">
-            {activeSegment.paramKey === 'status' && (
-              <label className="block text-xs font-medium text-slate-700">
-                Status
-                <select
-                  value={activeSegment.statusTag}
-                  onChange={(event) => updateSegment(activeSegment.id, { statusTag: event.target.value as StatusTag })}
-                  className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-100"
-                >
-                  <option value="GOOD">GOOD</option>
-                  <option value="BAD">BAD</option>
-                  <option value="CRITICAL">CRITICAL</option>
-                </select>
-              </label>
-            )}
-            {activeSegment.paramKey === 'vitals' && (
-              <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                <NumberField label="HR (bpm)" value={activeSegment.hr} onChange={(v) => updateSegment(activeSegment.id, { hr: v })} />
-                <TextField label="BP (mmHg)" placeholder="100/60" value={activeSegment.bp} onChange={(v) => updateSegment(activeSegment.id, { bp: v })} />
-                <NumberField label="RR (/min)" value={activeSegment.rr} onChange={(v) => updateSegment(activeSegment.id, { rr: v })} />
-                <NumberField label="SpO2 (%)" value={activeSegment.spo2} onChange={(v) => updateSegment(activeSegment.id, { spo2: v })} />
-                <NumberField label="Temp (°C)" value={activeSegment.temp} onChange={(v) => updateSegment(activeSegment.id, { temp: v })} />
-                <NumberField label="GCS (/15)" value={activeSegment.gcs} onChange={(v) => updateSegment(activeSegment.id, { gcs: v })} />
-                <NumberField label="Glucose (mmol/L)" value={activeSegment.glucose} onChange={(v) => updateSegment(activeSegment.id, { glucose: v })} />
-              </div>
-            )}
-            {activeSegment.paramKey === 'airway' && (
-              <TextAreaField label="Airway" value={activeSegment.airway} onChange={(v) => updateSegment(activeSegment.id, { airway: v })} />
-            )}
-            {activeSegment.paramKey === 'breathing' && (
-              <TextAreaField label="Breathing" value={activeSegment.breathing} onChange={(v) => updateSegment(activeSegment.id, { breathing: v })} />
-            )}
-            {activeSegment.paramKey === 'circulation' && (
-              <TextAreaField label="Circulation" value={activeSegment.circulation} onChange={(v) => updateSegment(activeSegment.id, { circulation: v })} />
-            )}
-            {activeSegment.paramKey === 'disability' && (
-              <TextAreaField
-                label="Disability (incl. GCS)"
-                value={activeSegment.disability}
-                onChange={(v) => updateSegment(activeSegment.id, { disability: v })}
-              />
-            )}
-            {activeSegment.paramKey === 'musculoskeletal' && (
-              <TextAreaField
-                label="Musculoskeletal"
-                value={activeSegment.musculoskeletal}
-                onChange={(v) => updateSegment(activeSegment.id, { musculoskeletal: v })}
-              />
-            )}
-            {activeSegment.paramKey === 'treatment' && (
-              <TextAreaField
-                label="Expected treatment / acute intervention (one action per line)"
-                rows={4}
-                value={activeSegment.treatmentActionsText}
-                onChange={(v) => updateSegment(activeSegment.id, { treatmentActionsText: v })}
-              />
-            )}
-            {activeSegment.paramKey === 'outcome' && (
-              <TextAreaField
-                label="Probable outcome if not treated"
-                value={activeSegment.outcomeNotes}
-                onChange={(v) => updateSegment(activeSegment.id, { outcomeNotes: v })}
-              />
-            )}
-            {activeSegment.paramKey === 'investigation' && (
-              <TextAreaField
-                label="Investigation results / lab orders"
-                value={activeSegment.investigationNotes}
-                onChange={(v) => updateSegment(activeSegment.id, { investigationNotes: v })}
-              />
-            )}
-          </div>
-        </div>
-      )}
 
       <div className="min-w-0">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -728,7 +644,7 @@ export function CasualtyTimelineBuilder({
           </div>
         </div>
 
-        <div className="mt-3 overflow-x-auto rounded-2xl border border-slate-200 bg-white">
+        <div className="mt-3 max-h-[480px] overflow-y-auto overflow-x-auto rounded-2xl border border-slate-200 bg-white">
           <div className="relative" style={{ width: (maxMinute + 1) * pxPerMinute + 8 }}>
             {playheadMinute !== undefined && (
               <div
@@ -739,7 +655,7 @@ export function CasualtyTimelineBuilder({
             )}
             {/* Ruler */}
             <div
-              className="relative h-6 border-b border-slate-200 bg-slate-50"
+              className="relative h-6 border-b border-slate-200 bg-slate-50 sticky top-0 z-10"
               onClick={(event) => onSelectMinute?.(minuteFromClientX(event.clientX))}
             >
               {rulerMinutes.map((m) => {
@@ -761,6 +677,121 @@ export function CasualtyTimelineBuilder({
                 );
               })}
             </div>
+
+            {activeSegment && activeTrackDef && (
+              <div className="sticky top-6 left-0 z-10 border-b border-slate-200 bg-slate-50 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-sm font-semibold text-slate-900">
+                    {activeTrackDef.label} — minute {activeSegment.startMinute} to {activeSegment.endMinute}
+                  </p>
+                  <div className="flex items-center gap-2">
+                    <label className="text-xs font-medium text-slate-600">
+                      From{' '}
+                      <input
+                        type="number"
+                        value={activeSegment.startMinute}
+                        min={0}
+                        max={activeSegment.endMinute}
+                        onChange={(event) =>
+                          updateSegment(activeSegment.id, { startMinute: Math.min(Number(event.target.value), activeSegment.endMinute) })
+                        }
+                        className="ml-1 w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                      />
+                    </label>
+                    <label className="text-xs font-medium text-slate-600">
+                      To{' '}
+                      <input
+                        type="number"
+                        value={activeSegment.endMinute}
+                        min={activeSegment.startMinute}
+                        max={maxMinute}
+                        onChange={(event) =>
+                          updateSegment(activeSegment.id, {
+                            endMinute: clampEndMinute(segments, activeSegment, Number(event.target.value), maxMinute),
+                          })
+                        }
+                        className="ml-1 w-16 rounded-lg border border-slate-300 bg-white px-2 py-1 text-xs"
+                      />
+                    </label>
+                    <button type="button" onClick={() => setActiveSegmentId(null)} className="text-sm font-semibold text-slate-500 hover:text-slate-900">
+                      Done
+                    </button>
+                  </div>
+                </div>
+                <div className="mt-4">
+                  {activeSegment.paramKey === 'status' && (
+                    <label className="block text-xs font-medium text-slate-700">
+                      Status
+                      <select
+                        value={activeSegment.statusTag}
+                        onChange={(event) => updateSegment(activeSegment.id, { statusTag: event.target.value as StatusTag })}
+                        className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-900 focus:ring-2 focus:ring-slate-100"
+                      >
+                        <option value="GOOD">GOOD</option>
+                        <option value="BAD">BAD</option>
+                        <option value="CRITICAL">CRITICAL</option>
+                      </select>
+                    </label>
+                  )}
+                  {activeSegment.paramKey === 'vitals' && (
+                    <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                      <NumberField label="HR (bpm)" value={activeSegment.hr} onChange={(v) => updateSegment(activeSegment.id, { hr: v })} />
+                      <TextField label="BP (mmHg)" placeholder="100/60" value={activeSegment.bp} onChange={(v) => updateSegment(activeSegment.id, { bp: v })} />
+                      <NumberField label="RR (/min)" value={activeSegment.rr} onChange={(v) => updateSegment(activeSegment.id, { rr: v })} />
+                      <NumberField label="SpO2 (%)" value={activeSegment.spo2} onChange={(v) => updateSegment(activeSegment.id, { spo2: v })} />
+                      <NumberField label="Temp (°C)" value={activeSegment.temp} onChange={(v) => updateSegment(activeSegment.id, { temp: v })} />
+                      <NumberField label="GCS (/15)" value={activeSegment.gcs} onChange={(v) => updateSegment(activeSegment.id, { gcs: v })} />
+                      <NumberField label="Glucose (mmol/L)" value={activeSegment.glucose} onChange={(v) => updateSegment(activeSegment.id, { glucose: v })} />
+                    </div>
+                  )}
+                  {activeSegment.paramKey === 'airway' && (
+                    <TextAreaField label="Airway" value={activeSegment.airway} onChange={(v) => updateSegment(activeSegment.id, { airway: v })} />
+                  )}
+                  {activeSegment.paramKey === 'breathing' && (
+                    <TextAreaField label="Breathing" value={activeSegment.breathing} onChange={(v) => updateSegment(activeSegment.id, { breathing: v })} />
+                  )}
+                  {activeSegment.paramKey === 'circulation' && (
+                    <TextAreaField label="Circulation" value={activeSegment.circulation} onChange={(v) => updateSegment(activeSegment.id, { circulation: v })} />
+                  )}
+                  {activeSegment.paramKey === 'disability' && (
+                    <TextAreaField
+                      label="Disability (incl. GCS)"
+                      value={activeSegment.disability}
+                      onChange={(v) => updateSegment(activeSegment.id, { disability: v })}
+                    />
+                  )}
+                  {activeSegment.paramKey === 'musculoskeletal' && (
+                    <TextAreaField
+                      label="Musculoskeletal"
+                      value={activeSegment.musculoskeletal}
+                      onChange={(v) => updateSegment(activeSegment.id, { musculoskeletal: v })}
+                    />
+                  )}
+                  {activeSegment.paramKey === 'treatment' && (
+                    <TextAreaField
+                      label="Expected treatment / acute intervention (one action per line)"
+                      rows={4}
+                      value={activeSegment.treatmentActionsText}
+                      onChange={(v) => updateSegment(activeSegment.id, { treatmentActionsText: v })}
+                    />
+                  )}
+                  {activeSegment.paramKey === 'outcome' && (
+                    <TextAreaField
+                      label="Probable outcome if not treated"
+                      value={activeSegment.outcomeNotes}
+                      onChange={(v) => updateSegment(activeSegment.id, { outcomeNotes: v })}
+                    />
+                  )}
+                  {activeSegment.paramKey === 'investigation' && (
+                    <TextAreaField
+                      label="Investigation results / lab orders"
+                      value={activeSegment.investigationNotes}
+                      onChange={(v) => updateSegment(activeSegment.id, { investigationNotes: v })}
+                    />
+                  )}
+                </div>
+              </div>
+            )}
 
             <div ref={tracksRef}>
               {segments.length === 0 && (

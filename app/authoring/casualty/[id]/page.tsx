@@ -8,6 +8,9 @@ import { TimelinePlayer } from '@/components/authoring/TimelinePlayer';
 import { CasualtySummaryPanel } from '@/components/authoring/CasualtySummaryPanel';
 import { StatusTag } from '@/components/authoring/StatusTag';
 import { Button } from '@/components/authoring/Button';
+import { TextInput } from '@/components/authoring/TextInput';
+import { Select } from '@/components/authoring/Select';
+import { AvatarUpload } from '@/components/authoring/AvatarUpload';
 import {
   CasualtyTimelineBuilder,
   timelineToSegments,
@@ -15,13 +18,13 @@ import {
   MIN_TIMELINE_MINUTES,
   type TimelineSegment,
 } from '@/components/authoring/CasualtyTimelineBuilder';
-import type { Casualty } from '@/types/casualty';
+import type { AvatarFile, Casualty } from '@/types/casualty';
 
 interface CasualtyDetailPageProps {
   params: { id: string };
 }
 
-type ViewTab = 'summary' | 'simulation';
+type ViewTab = 'summary' | 'simulation' | 'edit';
 type TreatmentFlow = 'untreated' | 'treated';
 
 export default function CasualtyDetailPage({ params }: CasualtyDetailPageProps) {
@@ -35,11 +38,37 @@ export default function CasualtyDetailPage({ params }: CasualtyDetailPageProps) 
   const [savedSegments, setSavedSegments] = useState<TimelineSegment[]>([]);
   const [savedMaxMinute, setSavedMaxMinute] = useState<number>(MIN_TIMELINE_MINUTES);
 
+  // Edit-info form state
+  const [editScenarioType, setEditScenarioType] = useState('');
+  const [editInjurySummary, setEditInjurySummary] = useState('');
+  const [editSeverityTags, setEditSeverityTags] = useState('');
+  const [editBodyWeightKg, setEditBodyWeightKg] = useState('');
+  const [editWeightAdjustedDosageNotes, setEditWeightAdjustedDosageNotes] = useState('');
+  const [editAvatar, setEditAvatar] = useState<AvatarFile | undefined>(undefined);
+  const [editPatientName, setEditPatientName] = useState('');
+  const [editPatientAge, setEditPatientAge] = useState('');
+  const [editPatientSex, setEditPatientSex] = useState('');
+  const [editPatientIdNumber, setEditPatientIdNumber] = useState('');
+  const [editMagTagSerialNumber, setEditMagTagSerialNumber] = useState('');
+  const [isInfoSaving, setIsInfoSaving] = useState(false);
+
   useEffect(() => {
     const loaded = getCasualtyById(id);
     if (loaded) {
       setCasualty(loaded);
       setSelectedMinute(loaded.timeline[0]?.minute ?? 1);
+      // Populate edit form
+      setEditScenarioType(loaded.scenarioType ?? 'Paediatric Trauma');
+      setEditInjurySummary(loaded.injurySummary ?? '');
+      setEditSeverityTags(loaded.severityTags.join(', '));
+      setEditBodyWeightKg(loaded.bodyWeightKg !== undefined ? String(loaded.bodyWeightKg) : '');
+      setEditWeightAdjustedDosageNotes(loaded.weightAdjustedDosageNotes ?? '');
+      setEditAvatar(loaded.avatar);
+      setEditPatientName(loaded.patientName ?? '');
+      setEditPatientAge(loaded.patientAge !== undefined ? String(loaded.patientAge) : '');
+      setEditPatientSex(loaded.patientSex ?? '');
+      setEditPatientIdNumber(loaded.patientIdNumber ?? '');
+      setEditMagTagSerialNumber(loaded.magTagSerialNumber ?? '');
     }
   }, [id]);
 
@@ -91,6 +120,32 @@ export default function CasualtyDetailPage({ params }: CasualtyDetailPageProps) 
   function handleUndoTimeline() {
     setSegments(savedSegments);
     setMaxMinute(savedMaxMinute);
+  }
+
+  function handleSaveInfo() {
+    if (!casualty) return;
+    setIsInfoSaving(true);
+    const trimmedName = editPatientName.trim();
+    const nextCasualty: Casualty = {
+      ...casualty,
+      title: trimmedName || casualty.title,
+      scenarioType: editScenarioType.trim(),
+      injurySummary: editInjurySummary.trim(),
+      severityTags: editSeverityTags.split(',').map((t) => t.trim()).filter(Boolean),
+      bodyWeightKg: editBodyWeightKg ? Number(editBodyWeightKg) : undefined,
+      weightAdjustedDosageNotes: editWeightAdjustedDosageNotes.trim() || undefined,
+      avatar: editAvatar,
+      patientName: trimmedName || undefined,
+      patientAge: editPatientAge ? Number(editPatientAge) : undefined,
+      patientSex: editPatientSex.trim() || undefined,
+      patientIdNumber: editPatientIdNumber.trim() || undefined,
+      magTagSerialNumber: editMagTagSerialNumber.trim() || undefined,
+      updatedAt: new Date().toISOString(),
+    };
+    updateCasualty(nextCasualty);
+    setCasualty(nextCasualty);
+    setIsInfoSaving(false);
+    setActiveTab('summary');
   }
 
   if (!casualty) {
@@ -176,9 +231,104 @@ export default function CasualtyDetailPage({ params }: CasualtyDetailPageProps) 
           >
             Simulation Playback
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('edit')}
+            className={`rounded-xl px-4 py-2 text-sm font-semibold transition ${
+              activeTab === 'edit' ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-100'
+            }`}
+          >
+            Edit Info
+          </button>
         </div>
 
         {activeTab === 'summary' && summary && <CasualtySummaryPanel summary={summary} />}
+
+        {activeTab === 'edit' && (
+          <section className="min-w-0 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+            <div className="grid min-w-0 gap-6">
+              <div className="sm:max-w-sm">
+                <Select label="Scenario type" value={editScenarioType} onChange={(e) => setEditScenarioType(e.target.value)}>
+                  <option>Paediatric Trauma</option>
+                  <option>Blunt Trauma</option>
+                  <option>Penetrating Trauma</option>
+                  <option>Blast Injury</option>
+                  <option>Crush Injury</option>
+                  <option>Burns</option>
+                  <option>Head Injury</option>
+                  <option>Spinal Injury</option>
+                  <option>Abdominal Trauma</option>
+                  <option>Fracture / Orthopaedic Injury</option>
+                  <option>Respiratory Failure</option>
+                  <option>Shock / Hemorrhage</option>
+                  <option>Cardiac Arrest</option>
+                  <option>Anaphylaxis</option>
+                  <option>Drowning / Near-Drowning</option>
+                  <option>Electrical Injury</option>
+                  <option>Chemical Exposure</option>
+                  <option>Sepsis / Infection</option>
+                  <option>Psychological / Behavioural</option>
+                  <option>Multi-system Trauma</option>
+                </Select>
+              </div>
+
+              <div className="rounded-3xl border border-slate-200 bg-slate-50 p-6">
+                <h2 className="text-lg font-semibold text-slate-900">Patient information</h2>
+                <p className="mt-2 text-slate-600">Identifying details for this casualty, plus its avatar image or 3D model.</p>
+                <div className="mt-4">
+                  <AvatarUpload value={editAvatar} onChange={setEditAvatar} />
+                </div>
+                <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                  <TextInput label="Patient name" value={editPatientName} onChange={(e) => setEditPatientName(e.target.value)} />
+                  <TextInput label="MagTag serial number" value={editMagTagSerialNumber} onChange={(e) => setEditMagTagSerialNumber(e.target.value)} />
+                  <TextInput label="Age" type="number" value={editPatientAge} onChange={(e) => setEditPatientAge(e.target.value)} />
+                  <TextInput label="Sex" value={editPatientSex} onChange={(e) => setEditPatientSex(e.target.value)} />
+                  <TextInput label="Patient ID / MRN" value={editPatientIdNumber} onChange={(e) => setEditPatientIdNumber(e.target.value)} />
+                </div>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextInput label="Severity tags" value={editSeverityTags} onChange={(e) => setEditSeverityTags(e.target.value)} />
+                <label className="block text-sm font-medium text-slate-700">
+                  Injury summary
+                  <textarea
+                    rows={4}
+                    value={editInjurySummary}
+                    onChange={(e) => setEditInjurySummary(e.target.value)}
+                    className="mt-2 w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-slate-900 focus:ring-2 focus:ring-slate-100"
+                  />
+                </label>
+              </div>
+
+              <div className="grid gap-4 sm:grid-cols-2">
+                <TextInput
+                  label="Body weight (kg)"
+                  type="number"
+                  value={editBodyWeightKg}
+                  onChange={(e) => setEditBodyWeightKg(e.target.value)}
+                />
+                <label className="block text-sm font-medium text-slate-700">
+                  Weight-adjusted dosage notes
+                  <textarea
+                    rows={2}
+                    value={editWeightAdjustedDosageNotes}
+                    onChange={(e) => setEditWeightAdjustedDosageNotes(e.target.value)}
+                    className="mt-2 w-full rounded-2xl border border-slate-300 bg-slate-50 px-4 py-3 text-sm text-slate-900 outline-none transition focus:border-slate-900 focus:ring-2 focus:ring-slate-100"
+                  />
+                </label>
+              </div>
+
+              <div className="flex justify-end gap-3">
+                <Button variant="secondary" onClick={() => setActiveTab('summary')} type="button">
+                  Cancel
+                </Button>
+                <Button variant="primary" onClick={handleSaveInfo} disabled={isInfoSaving}>
+                  {isInfoSaving ? 'Saving…' : 'Save changes'}
+                </Button>
+              </div>
+            </div>
+          </section>
+        )}
 
         {activeTab === 'simulation' && (
           <section className="min-w-0 space-y-6">
@@ -213,6 +363,15 @@ export default function CasualtyDetailPage({ params }: CasualtyDetailPageProps) 
               </div>
             )}
 
+            <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
+              <TimelinePlayer
+                timeline={activeTimeline}
+                segments={segments}
+                selectedMinute={selectedMinute}
+                onSelectMinute={setSelectedMinute}
+              />
+            </div>
+
             <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -244,10 +403,6 @@ export default function CasualtyDetailPage({ params }: CasualtyDetailPageProps) 
                   onSelectMinute={setSelectedMinute}
                 />
               </div>
-            </div>
-
-            <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
-              <TimelinePlayer timeline={activeTimeline} selectedMinute={selectedMinute} onSelectMinute={setSelectedMinute} />
             </div>
           </section>
         )}

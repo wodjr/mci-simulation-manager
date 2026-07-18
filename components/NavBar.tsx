@@ -8,7 +8,8 @@ const links = [
   { href: '/setup', label: 'Setup' },
   { href: '/summary', label: 'Summary' },
   { href: '/history', label: 'History' },
-  { href: '/casualties', label: 'Casualties' }
+  { href: '/casualties', label: 'Casualties' },
+  { href: '/authoring', label: 'Authoring' }
 ];
 
 export default function NavBar() {
