@@ -425,9 +425,12 @@ export function CasualtyTimelineBuilder({
   const canZoomOut = zoomIndex > 0;
 
   useEffect(() => {
-    if (playheadMinute === undefined) return;
-    playheadRef.current?.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
-  }, [playheadMinute]);
+    if (playheadMinute === undefined || !tracksRef.current) return;
+    const container = tracksRef.current.parentElement as HTMLDivElement | null;
+    if (!container) return;
+    const targetScrollLeft = playheadMinute * pxPerMinute - container.clientWidth / 2;
+    container.scrollLeft = Math.max(0, targetScrollLeft);
+  }, [playheadMinute, pxPerMinute]);
 
   // When the playhead moves, update the active clip to whichever clip on the
   // same track now covers the current minute — so the editor panel follows the timeline.

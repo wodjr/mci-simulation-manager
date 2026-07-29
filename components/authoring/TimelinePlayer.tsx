@@ -24,6 +24,8 @@ export const FOCUS_OPTIONS: { value: FocusParam; label: string }[] = [
   { value: 'investigation', label: 'Investigation' },
 ];
 
+const MAX_FOCUS = 3;
+
 interface TimelinePlayerProps {
   timeline: TimelineEntry[];
   segments: TimelineSegment[];
@@ -42,26 +44,42 @@ export function TimelinePlayer({
   const [direction, setDirection] = useState<PlayDirection>(null);
   const [speed, setSpeed] = useState<Speed>(1);
   const [isPreviewOpen, setIsPreviewOpen] = useState(true);
-  const [focusParam, setFocusParam] = useState<FocusParam>('vitals');
+  // Ordered list of up to MAX_FOCUS selected parameters (priority = index order)
+  const [focusParams, setFocusParams] = useState<FocusParam[]>(['vitals']);
 
-  // Auto-advance focus pill: only switch when the current focused param has no clip at this
-  // minute, and another param does — so manual selection is respected while the timeline runs.
-  const focusParamRef = useRef(focusParam);
+  // Auto-advance focus list: if none of the selected params have a clip at the current minute,
+  // swap the first slot to whichever param does — manual selection is otherwise preserved.
+  const focusParamsRef = useRef(focusParams);
   useEffect(() => {
-    const currentHasClip = segments.some(
-      (s) => s.paramKey === focusParamRef.current && selectedMinute >= s.startMinute && selectedMinute <= s.endMinute
+    focusParamsRef.current = focusParams;
+  }, [focusParams]);
+
+  useEffect(() => {
+    const anySelected = focusParamsRef.current.some((param) =>
+      segments.some((s) => s.paramKey === param && selectedMinute >= s.startMinute && selectedMinute <= s.endMinute)
     );
-    if (!currentHasClip) {
+    if (!anySelected) {
       const next = FOCUS_OPTIONS.find(({ value }) =>
         segments.some((s) => s.paramKey === value && selectedMinute >= s.startMinute && selectedMinute <= s.endMinute)
       );
-      if (next) {
-        focusParamRef.current = next.value;
-        setFocusParam(next.value);
+      if (next && !focusParamsRef.current.includes(next.value)) {
+        setFocusParams([next.value]);
       }
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedMinute, segments]);
+
+  function toggleFocusParam(value: FocusParam) {
+    setFocusParams((prev) => {
+      if (prev.includes(value)) {
+        // Deselect — but keep at least one selected
+        const next = prev.filter((p) => p !== value);
+        return next.length > 0 ? next : prev;
+      }
+      if (prev.length >= MAX_FOCUS) return prev; // already at max
+      return [...prev, value];
+    });
+  }
 
   const minutes = useMemo(() => timeline.map((entry) => entry.minute), [timeline]);
   const currentIndex = minutes.indexOf(selectedMinute);
@@ -102,11 +120,11 @@ export function TimelinePlayer({
     return line ? line.trim().slice(prefix.length + 1).trim() : '';
   }
 
-  function renderFocusPreview() {
+  function renderParamPreview(param: FocusParam) {
     if (!selectedEntry) return <p className="text-sm text-slate-400">No data at minute {selectedMinute}.</p>;
     const noData = (label: string) => <p className="text-sm text-slate-400">No {label} data at minute {selectedMinute}.</p>;
 
-    switch (focusParam) {
+    switch (param) {
       case 'vitals':
         return <VitalsBar vitals={selectedEntry.vitals} />;
       case 'status':
@@ -165,46 +183,71 @@ export function TimelinePlayer({
       {/* Focus Parameter selector */}
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">Focus parameter</p>
+        {focusParams.length < MAX_FOCUS && (
+          <span className="text-xs text-slate-400">({MAX_FOCUS - focusParams.length} more)</span>
+        )}
         <div className="flex flex-wrap gap-1">
-          {FOCUS_OPTIONS.map((opt) => (
-            <button
-              key={opt.value}
-              type="button"
-              onClick={() => { focusParamRef.current = opt.value; setFocusParam(opt.value); }}
-              className={`rounded-full px-3 py-1 text-xs font-semibold transition ${
-                focusParam === opt.value
-                  ? 'bg-sky-600 text-white'
-                  : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
-              }`}
-            >
-              {opt.label}
-            </button>
-          ))}
+          {FOCUS_OPTIONS.map((opt) => {
+            const priorityIndex = focusParams.indexOf(opt.value);
+            const isSelected = priorityIndex !== -1;
+            const isDisabled = !isSelected && focusParams.length >= MAX_FOCUS;
+            return (
+              <button
+                key={opt.value}
+                type="button"
+                disabled={isDisabled}
+                onClick={() => toggleFocusParam(opt.value)}
+                className={`relative rounded-full px-3 py-1 text-xs font-semibold transition ${
+                  isSelected
+                    ? 'bg-sky-600 text-white'
+                    : isDisabled
+                    ? 'cursor-not-allowed border border-slate-200 bg-white text-slate-300'
+                    : 'border border-slate-200 bg-white text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                {isSelected && (
+                  <span className="absolute -right-1 -top-1 flex h-3.5 w-3.5 items-center justify-center rounded-full bg-slate-900 text-[9px] font-bold text-white leading-none">
+                    {priorityIndex + 1}
+                  </span>
+                )}
+                {opt.label}
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* Live preview for selected parameter */}
-      <div className="rounded-2xl border border-slate-200 bg-slate-50">
-        <div className="flex items-center justify-between px-4 py-2.5">
-          <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">
-            {FOCUS_OPTIONS.find(o => o.value === focusParam)?.label}
-          </p>
-          <div className="flex items-center gap-3">
-            <span className="text-sm font-medium text-slate-500">
-              Minute {selectedMinute} of {minutes[minutes.length - 1] ?? 0}
-            </span>
-            <button
-              type="button"
-              onClick={() => setIsPreviewOpen((o) => !o)}
-              className="text-xs font-semibold text-slate-400 hover:text-slate-700"
-            >
-              {isPreviewOpen ? '▲ Hide' : '▼ Show'}
-            </button>
-          </div>
+      {/* Live preview — one panel per selected focus param, stacked in priority order */}
+      <div className="space-y-2">
+        <div className="flex items-center justify-between">
+          <span className="text-sm font-medium text-slate-500">
+            Minute {selectedMinute} of {minutes[minutes.length - 1] ?? 0}
+          </span>
+          <button
+            type="button"
+            onClick={() => setIsPreviewOpen((o) => !o)}
+            className="text-xs font-semibold text-slate-400 hover:text-slate-700"
+          >
+            {isPreviewOpen ? '▲ Hide' : '▼ Show'}
+          </button>
         </div>
-        <div className={`border-t border-slate-200 px-4 pb-4 pt-3 ${isPreviewOpen ? '' : 'hidden'}`}>
-          {renderFocusPreview()}
-        </div>
+
+        {isPreviewOpen && focusParams.map((param, index) => {
+          const label = FOCUS_OPTIONS.find((o) => o.value === param)?.label ?? param;
+          return (
+            <div key={param} className="rounded-2xl border border-slate-200 bg-slate-50">
+              <div className="flex items-center gap-2 px-4 py-2.5">
+                <span className="flex h-4 w-4 items-center justify-center rounded-full bg-sky-600 text-[9px] font-bold text-white leading-none">
+                  {index + 1}
+                </span>
+                <p className="text-xs font-semibold uppercase tracking-wide text-slate-500">{label}</p>
+              </div>
+              <div className="border-t border-slate-200 px-4 pb-4 pt-3">
+                {renderParamPreview(param)}
+              </div>
+            </div>
+          );
+        })}
       </div>
 
       {/* Playback controls */}

@@ -372,6 +372,18 @@ export default function CasualtyDetailPage({ params }: CasualtyDetailPageProps) 
               />
             </div>
 
+            {isDirty && (
+              <div className="sticky top-4 z-20 flex shrink-0 items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2 shadow-sm">
+                <span className="text-sm font-medium text-amber-800">Unsaved changes</span>
+                <Button type="button" variant="secondary" onClick={handleUndoTimeline}>
+                  Undo
+                </Button>
+                <Button type="button" variant="primary" onClick={handleSaveTimeline}>
+                  Save
+                </Button>
+              </div>
+            )}
+
             <div className="min-w-0 rounded-3xl border border-slate-200 bg-white p-6 shadow-sm">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
@@ -381,17 +393,6 @@ export default function CasualtyDetailPage({ params }: CasualtyDetailPageProps) 
                     above then tap the timeline to add one.
                   </p>
                 </div>
-                {isDirty && (
-                  <div className="flex shrink-0 items-center gap-2 rounded-2xl border border-amber-200 bg-amber-50 px-3 py-2">
-                    <span className="text-sm font-medium text-amber-800">Unsaved changes</span>
-                    <Button type="button" variant="secondary" onClick={handleUndoTimeline}>
-                      Undo
-                    </Button>
-                    <Button type="button" variant="primary" onClick={handleSaveTimeline}>
-                      Save
-                    </Button>
-                  </div>
-                )}
               </div>
               <div className="mt-6 min-w-0">
                 <CasualtyTimelineBuilder

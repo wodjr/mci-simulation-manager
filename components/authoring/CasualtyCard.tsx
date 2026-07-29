@@ -45,6 +45,14 @@ export function CasualtyCard({ casualty }: CasualtyCardProps) {
         <button className="rounded-lg border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-900 hover:bg-slate-100">
           Clone
         </button>
+        {casualty.magTagSerialNumber && (
+          <Link
+            href={`/casualties/${casualty.magTagSerialNumber}`}
+            className="rounded-lg border border-sky-200 bg-sky-50 px-4 py-2 text-sm font-semibold text-sky-700 hover:bg-sky-100"
+          >
+            View profile →
+          </Link>
+        )}
       </div>
     </article>
   );

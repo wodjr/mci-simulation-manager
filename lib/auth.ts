@@ -50,15 +50,3 @@ function timingSafeEqual(a: string, b: string): boolean {
   return mismatch === 0;
 }
 
-export function verifyPassword(candidate: string): boolean {
-  const expected = process.env.INSTRUCTOR_PASSWORD;
-  if (!expected) {
-    throw new Error('INSTRUCTOR_PASSWORD environment variable is not set.');
-  }
-  if (candidate.length !== expected.length) return false;
-  let mismatch = 0;
-  for (let i = 0; i < candidate.length; i += 1) {
-    mismatch |= candidate.charCodeAt(i) ^ expected.charCodeAt(i);
-  }
-  return mismatch === 0;
-}
