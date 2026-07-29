@@ -51,6 +51,7 @@ export default function CasualtyDetailPage({ params }: CasualtyDetailPageProps) 
   const [editPatientIdNumber, setEditPatientIdNumber] = useState('');
   const [editMagTagSerialNumber, setEditMagTagSerialNumber] = useState('');
   const [isInfoSaving, setIsInfoSaving] = useState(false);
+  const [infoSaveError, setInfoSaveError] = useState('');
 
   useEffect(() => {
     const loaded = getCasualtyById(id);
@@ -125,6 +126,7 @@ export default function CasualtyDetailPage({ params }: CasualtyDetailPageProps) 
   function handleSaveInfo() {
     if (!casualty) return;
     setIsInfoSaving(true);
+    setInfoSaveError('');
     const trimmedName = editPatientName.trim();
     const nextCasualty: Casualty = {
       ...casualty,
@@ -142,10 +144,25 @@ export default function CasualtyDetailPage({ params }: CasualtyDetailPageProps) 
       magTagSerialNumber: editMagTagSerialNumber.trim() || undefined,
       updatedAt: new Date().toISOString(),
     };
-    updateCasualty(nextCasualty);
-    setCasualty(nextCasualty);
-    setIsInfoSaving(false);
-    setActiveTab('summary');
+    try {
+      updateCasualty(nextCasualty);
+      setCasualty(nextCasualty);
+      setActiveTab('summary');
+    } catch {
+      // Storage quota exceeded — retry without the avatar image
+      try {
+        const withoutAvatar: Casualty = { ...nextCasualty, avatar: undefined };
+        updateCasualty(withoutAvatar);
+        setCasualty(withoutAvatar);
+        setEditAvatar(undefined);
+        setActiveTab('summary');
+        setInfoSaveError('Saved without avatar — the image was too large for browser storage. Upload a smaller image (under 2 MB) if needed.');
+      } catch {
+        setInfoSaveError('Could not save. Browser storage may be full. Try clearing the casualty library and re-importing.');
+      }
+    } finally {
+      setIsInfoSaving(false);
+    }
   }
 
   if (!casualty) {
@@ -318,6 +335,9 @@ export default function CasualtyDetailPage({ params }: CasualtyDetailPageProps) 
                 </label>
               </div>
 
+              {infoSaveError && (
+                <p className="rounded-2xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{infoSaveError}</p>
+              )}
               <div className="flex justify-end gap-3">
                 <Button variant="secondary" onClick={() => setActiveTab('summary')} type="button">
                   Cancel

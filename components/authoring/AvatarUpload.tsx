@@ -2,6 +2,7 @@
 
 import { useRef, useState } from 'react';
 import type { AvatarFile } from '@/types/casualty';
+import { readImageFileAsCompressedDataUrl, readFileAsDataUrl } from '@/lib/files';
 
 interface AvatarUploadProps {
   value?: AvatarFile;
@@ -9,6 +10,7 @@ interface AvatarUploadProps {
 }
 
 const ACCEPTED_EXTENSIONS = '.jpg,.jpeg,.png,.gif,.webp,.obj';
+const MAX_FILE_BYTES = 2 * 1024 * 1024; // 2 MB
 
 export function AvatarUpload({ value, onChange }: AvatarUploadProps) {
   const inputRef = useRef<HTMLInputElement>(null);
@@ -25,11 +27,20 @@ export function AvatarUpload({ value, onChange }: AvatarUploadProps) {
       return;
     }
 
-    const reader = new FileReader();
-    reader.onload = () => {
-      onChange({ name: file.name, type: file.type || 'model/obj', dataUrl: String(reader.result) });
-    };
-    reader.readAsDataURL(file);
+    if (file.size > MAX_FILE_BYTES) {
+      setError('File is too large (max 2 MB). Please compress or resize the image before uploading.');
+      return;
+    }
+
+    if (isImage) {
+      readImageFileAsCompressedDataUrl(file).then((dataUrl) => {
+        onChange({ name: file.name, type: file.type, dataUrl });
+      }).catch(() => setError('Could not read image file.'));
+    } else {
+      readFileAsDataUrl(file).then((dataUrl) => {
+        onChange({ name: file.name, type: 'model/obj', dataUrl });
+      }).catch(() => setError('Could not read file.'));
+    }
   }
 
   return (
@@ -81,7 +92,7 @@ export function AvatarUpload({ value, onChange }: AvatarUploadProps) {
           )}
         </div>
       </div>
-      <p className="mt-2 text-xs text-slate-500">JPEG, PNG, GIF, WEBP, or a 3D model (.obj). Images preview here; OBJ files are stored as-is.</p>
+      <p className="mt-2 text-xs text-slate-500">JPEG, PNG, GIF, WEBP, or a 3D model (.obj), up to 2 MB. Images preview here; OBJ files are stored as-is.</p>
       {error && <p className="mt-2 text-xs font-semibold text-rose-700">{error}</p>}
     </div>
   );
