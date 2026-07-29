@@ -26,6 +26,8 @@ export type CasualtyProfile = {
   notes: string;
   modelFileName?: string;
   modelDataUrl?: string;
+  magTagSerialNumber?: string;
+  bodyWeightKg?: number;
 };
 
 export type WaveSelection = {
